@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace gesture::agent {
@@ -45,6 +46,33 @@ void writeDword(HKEY key, const wchar_t* name, bool value) {
         REG_DWORD,
         reinterpret_cast<const BYTE*>(&data),
         sizeof(data));
+}
+
+std::optional<DWORD> readDwordValue(HKEY key, const wchar_t* name) {
+    DWORD value = 0;
+    DWORD type = 0;
+    DWORD size = sizeof(value);
+    if (RegQueryValueExW(
+            key,
+            name,
+            nullptr,
+            &type,
+            reinterpret_cast<BYTE*>(&value),
+            &size) != ERROR_SUCCESS ||
+        type != REG_DWORD) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+void writeDwordValue(HKEY key, const wchar_t* name, DWORD value) {
+    RegSetValueExW(
+        key,
+        name,
+        0,
+        REG_DWORD,
+        reinterpret_cast<const BYTE*>(&value),
+        sizeof(value));
 }
 
 std::wstring quoted(const std::wstring& path, const wchar_t* arguments) {
@@ -182,6 +210,14 @@ AgentSettings loadSettings() {
         settings.enabled = readDword(key, L"Enabled", true);
         settings.pageSlide = readDword(key, L"PageSlide", true);
         settings.windowOverview = readDword(key, L"WindowOverview", true);
+        settings.threeFingerDrag = readDword(key, L"ThreeFingerDrag", true);
+        const auto gain = readDwordValue(key, L"DragGainPercent");
+        if (gain) {
+            settings.dragGainPercent = std::clamp(
+                static_cast<int>(*gain),
+                20,
+                400);
+        }
         RegCloseKey(key);
     }
     settings.autoStart = isAutoStartEnabled();
@@ -205,6 +241,11 @@ void saveSettings(const AgentSettings& settings) {
     writeDword(key, L"Enabled", settings.enabled);
     writeDword(key, L"PageSlide", settings.pageSlide);
     writeDword(key, L"WindowOverview", settings.windowOverview);
+    writeDword(key, L"ThreeFingerDrag", settings.threeFingerDrag);
+    writeDwordValue(
+        key,
+        L"DragGainPercent",
+        static_cast<DWORD>(std::clamp(settings.dragGainPercent, 20, 400)));
     RegCloseKey(key);
 
     (void)setAutoStartEnabled(settings.autoStart);

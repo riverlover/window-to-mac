@@ -1,8 +1,8 @@
 <div align="center">
-  <img src="assets/readme-cover.svg" alt="Window to Mac：Windows 四指手势" width="100%">
+  <img src="assets/readme-cover.svg" alt="Window to Mac：Windows 触控板手势" width="100%">
 
-  <p><strong>给 Windows Precision Touchpad 加上 macOS 式四指桌面操作。</strong></p>
-  <p>整屏切页 · 全部窗口总览 · 当前应用 Exposé</p>
+  <p><strong>给 Windows Precision Touchpad 加上 macOS 式三指拖动和四指桌面操作。</strong></p>
+  <p>三指拖动与划选文字 · 整屏切页 · 全部窗口总览 · 当前应用 Exposé</p>
 
   [![Download for Windows](https://img.shields.io/badge/Download-WindowToMac--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/18156581728/window-to-mac/releases/latest/download/WindowToMac-Setup.exe)
   [![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4?logo=windows&logoColor=white)](#兼容性)
@@ -12,7 +12,7 @@
   [![GitHub stars](https://img.shields.io/github/stars/18156581728/window-to-mac?style=social)](https://github.com/18156581728/window-to-mac/stargazers)
 </div>
 
-**Window to Mac** 让你用四根手指直接操作 Windows 桌面：左右滑，在最大化/全屏应用之间做 1:1 整屏切换；上滑，打开全部窗口总览；下滑，只查看当前应用的所有窗口。
+**Window to Mac** 让你用触控板直接操作 Windows 桌面：三指按住拖动，移动窗口、拖放文件或划选文字；四指左右滑，在最大化/全屏应用之间做 1:1 整屏切换；四指上滑，打开全部窗口总览；四指下滑，只查看当前应用的所有窗口。
 
 它不依赖云服务，当前主链路不需要内核驱动，也不会把你的工作内容发往任何地方。项目已开源，代码和实现细节都可以审查。
 
@@ -39,6 +39,7 @@
 
 - **不是虚拟桌面切换。** 左右切页直接移动当前桌面里的应用窗口，页面保持整屏 1:1 尺寸，不缩成卡片。
 - **找回 Mission Control 的感觉。** 上滑查看当前桌面的全部窗口，下滑只看当前应用，单击缩略图即可返回。
+- **macOS 式三指拖动。** 三指按住拖动，不需要按住触控板；窗口、文件和文字划选都支持。
 - **不遮挡任务栏。** 切页和工作区严格限制在桌面工作区内，缩略图保持原始宽高比。
 - **用户态实现。** 通过 Windows Raw Input 读取 Precision Touchpad 触点，当前主链路无需管理员权限、无需关闭 Secure Boot。
 - **可配置、可退出。** 支持托盘、设置窗口、登录自启、暂停手势和单功能测试。
@@ -63,15 +64,15 @@
 
 从构建目录、便携目录或临时目录勾选“登录 Windows 后自动启动”时，程序会先把自身复制到 `%LOCALAPPDATA%\PtpGestureAgent`，再登记这个稳定路径。这样清理构建目录或移动便携包不会破坏下次登录启动。
 
-### 2. 关闭 Windows 原生四指手势
+### 2. 关闭 Windows 原生三指和四指手势
 
-打开 **设置 > 蓝牙和设备 > 触摸板 > 三指和四指手势**，把四指手势设为 **“无”**。
+打开 **设置 > 蓝牙和设备 > 触摸板 > 三指和四指手势**，把三指手势和四指手势都设为 **“无”**。
 
-Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如果不关闭系统四指手势，同一个动作可能被系统重复响应。
+Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如果不关闭系统三指手势，三指拖动可能和系统手势同时响应；四指手势同理。
 
 ### 3. 开始使用
 
-从开始菜单搜索并打开 **“PTP 四指手势”**，确认“启用四指手势”已勾选。也可以先在设置窗口点击“测试整屏切页”和“测试窗口总览”确认效果。
+从开始菜单搜索并打开 **“Window to Mac”**，确认“启用手势”和“三指拖动”已勾选。也可以先在设置窗口点击“测试整屏切页”和“测试窗口总览”确认效果。
 
 关闭设置窗口只会隐藏界面，后台手势和托盘图标会继续运行。完全退出请右键托盘图标并选择“退出”。
 
@@ -82,12 +83,13 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 ### 更新与卸载
 
 - **更新：** 再次下载并运行最新安装包即可覆盖安装，设置会保留。
-- **卸载：** 开始菜单搜索 **“卸载 PTP 四指手势”** 并运行。
+- **卸载：** 开始菜单搜索 **“卸载 Window to Mac”** 并运行。
 
 ## 手势速查
 
 | 手势 | 动作 |
 | --- | --- |
+| 三指按住拖动 | 移动窗口、拖放文件、划选文字（macOS 式三指拖移） |
 | 四指左滑 / 右滑 | 切换到上一个 / 下一个应用页面 |
 | 四指上滑 | 打开当前桌面的全部窗口总览 |
 | 四指下滑 | 打开当前应用自己的窗口总览 |
@@ -96,11 +98,32 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 
 支持按住四指并连续拖动，切页动画会跟随手势进度移动；松手后吸附到目标页面。
 
+## 三指拖动
+
+三指拖动复刻 macOS 的“三指拖移”：
+
+- 三指按下后直接移动手指，不需要按住触控板，也不需要“轻触两次”；
+- 窗口标题栏上三指拖移即移动窗口；文件上三指拖移即拖放；文本上三指拖移即划选；
+- 三指轻放不移动不会触发点击；
+- 先按两指滚动再补第三指不会误触发（三指必须几乎同时落下）。
+
+实现链路：Windows Raw Input 收到 Precision Touchpad 触点 → 用 `HidP` 解析标准 PTP 报告（兼容 ELAN、Synaptics 等）→ 三指状态机 → 以**绝对坐标**注入左键按下、移动和抬起。绝对坐标注入会绕过 Windows 的指针加速曲线，因此划选文字时指针 1:1 跟随手指，不会随速度忽快忽慢。
+
+可在设置窗口或托盘菜单里单独开关“三指拖动”。灵敏度存放在注册表 `HKCU\Software\PtpGesture\Settings` 的 `DragGainPercent`（DWORD，20–400，默认 100）：100 表示手指走满整块触控板宽度时，指针走满起始显示器宽度；调大更快，调小更精细。修改后需要重启后台进程。
+
+已知限制：
+
+- 需要三指拖动时，Windows 原生三指手势必须设为“无”。
+- 注入输入受 Windows 完整性级别限制：普通权限运行的 Agent 无法把鼠标事件注入到以管理员身份运行的窗口；UAC 安全桌面也不支持。
+- 仅支持 Precision Touchpad（PTP）。
+- 松手即释放拖动；不支持“三指拖动中抬手换一次位置继续拖”的二次抓取。
+
 ## 设置与日常使用
 
 `gesture_agent.exe` 同时提供后台手势服务和设置窗口：
 
-- 开启或暂停四指手势；
+- 开启或暂停触控板手势；
+- 单独开启或暂停三指拖动；
 - 分别开启整屏切页和窗口总览；
 - 设置登录 Windows 后自动启动；
 - 测试整屏切页和窗口总览；
@@ -108,7 +131,7 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 
 以下任一方式都可打开设置：
 
-- 开始菜单搜索 **“PTP 四指手势”**；
+- 开始菜单搜索 **“Window to Mac”**；
 - 双击系统托盘里的程序图标；
 - 再次运行已安装的 `gesture_agent.exe`。
 
@@ -118,7 +141,7 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 
 ### 卸载
 
-开始菜单搜索 **“卸载 PTP 四指手势”**。源码目录中的卸载命令如下：
+开始菜单搜索 **“卸载 Window to Mac”**。源码目录中的卸载命令如下：
 
 ```powershell
 .\scripts\uninstall-agent.ps1
@@ -137,18 +160,19 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 依次检查：
 
 1. 触摸板是否支持 Windows Precision Touchpad；
-2. 设置窗口里“启用四指手势”是否已勾选；
-3. Windows 原生四指手势是否已设为“无”；
-4. 托盘进程是否仍在运行；
-5. 左右切页至少需要两个符合条件的最大化/全屏应用。
+2. 设置窗口里“启用手势”是否已勾选；
+3. 设置窗口里“三指拖动”是否已勾选；
+4. Windows 原生三指和四指手势是否已设为“无”；
+5. 托盘进程是否仍在运行；
+6. 左右切页至少需要两个符合条件的最大化/全屏应用。
 
-**为什么还能触发 Windows 自己的四指手势？**
+**为什么还能触发 Windows 自己的三指/四指手势？**
 
-当前版本尚未实现原生四指手势抑制。请手动关闭系统四指手势，这是目前最重要的一步配置。
+当前版本尚未实现原生手势抑制。请手动关闭系统三指和四指手势，这是目前最重要的一步配置。
 
 **支持几根手指？**
 
-当前桌面动作使用四指触发。底层 Raw Input 和 PTP 解析已经能接收 1–5 指触点，五指的桌面动作尚未开放。
+三指用于拖动/划选，四指用于桌面动作。底层 Raw Input 和 PTP 解析能接收 1–5 指触点，五指的桌面动作尚未开放。
 
 **它会接管键盘或记录我的内容吗？**
 
@@ -163,10 +187,11 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 | 项目 | 当前情况 |
 | --- | --- |
 | Windows 版本 | Windows 10 / 11 x64 |
-| 输入设备 | Windows Precision Touchpad，已验证 Synaptics PTP 设备 |
+| 输入设备 | Windows Precision Touchpad，已在 ELAN067D（ELAN I2C）上验证；保留 Synaptics 回退解码 |
 | 安装权限 | 安装手势 Agent 无需管理员权限 |
 | 内核驱动 | 当前主链路不需要；实验驱动已归档 |
-| 原生手势抑制 | 尚未完成，需要手动关闭 Windows 四指手势 |
+| 原生手势抑制 | 尚未完成，需要手动关闭 Windows 三指和四指手势 |
+| 三指拖动 | 支持；需关闭原生三指手势；无法注入管理员窗口 / UAC 安全桌面 |
 | 虚拟桌面 | 仅当前虚拟桌面 |
 | 多显示器 | 切页作用于目标显示器；跨屏行为仍在完善 |
 | 受保护窗口 / 远程桌面 | 尚未提供完整降级支持 |
@@ -219,18 +244,26 @@ cd window-to-mac
 
 项目使用 LLVM-MinGW、CMake 和 Ninja 构建；普通用户不需要安装这些工具。
 
+也可以使用 Visual Studio 的 MSVC 工具链构建（已在 Windows 11 + VS 18 Community + CMake 3.30 + Ninja 1.13 下验证）：先用 `vcvars64.bat` 准备 x64 编译环境，把 VS 自带的 Ninja 目录加入 `PATH`，然后执行同样的维护命令：
+
+```powershell
+cmake -S . -B build\dev -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=/utf-8"
+cmake --build build\dev
+```
+
 ## 工作原理
 
 ![从 Precision Touchpad 到桌面动作的输入链路](assets/architecture.svg)
 
-当前主链路分为四层：
+当前主链路分为五层：
 
 1. **Precision Touchpad** 上报标准 PTP 触点；
 2. **Windows Raw Input** 在用户态后台接收触点帧；
-3. **Gesture Engine** 完成触点稳定、方向锁定、1:1 进度和松手判定；
-4. **Desktop Actions** 驱动 PageSlide、全部窗口总览和当前应用窗口总览。
+3. **PTP Decoder** 用 `HidP` 解析任意标准 PTP 报告（ELAN、Synaptics 等），解析失败时回退到内置 Synaptics 布局；
+4. **Three Finger Drag** 完成三指落点/新鲜度判定、死区、滤波和防跳变检测，并通过绝对坐标注入左键拖动；
+5. **Gesture Engine / Desktop Actions** 完成四指方向锁定、1:1 进度和松手判定，驱动 PageSlide、全部窗口总览和当前应用窗口总览。
 
-自动测试覆盖 PTP 描述符与报告解析、四指状态机、页面几何、窗口目录和协议布局。核心实现位于：
+自动测试覆盖 PTP 描述符与报告解析、三指拖动状态机、四指状态机、页面几何、窗口目录和协议布局。核心实现位于：
 
 | 路径 | 用途 |
 | --- | --- |
@@ -238,6 +271,9 @@ cd window-to-mac
 | [`src/common`](src/common) | 四指检测、PageSlide 几何和公共类型 |
 | [`src/ptp`](src/ptp) | Precision Touchpad 报告与描述符解析 |
 | [`src/agent`](src/agent) | 窗口目录、覆盖层和设置持久化 |
+| [`src/agent/mouse_drag.cpp`](src/agent/mouse_drag.cpp) | 三指拖动的绝对坐标左键注入 |
+| [`src/agent/ptp_hid_decoder.cpp`](src/agent/ptp_hid_decoder.cpp) | 用 Windows HID 解析器解码 PTP 报告 |
+| [`tools/drag-preview`](tools/drag-preview) | 合成三指拖动并验证文本划选的集成测试 |
 | [`tools/raw-input-probe`](tools/raw-input-probe) | 枚举设备并输出 Raw Input 触点 |
 | [`tools/raw-input-agent`](tools/raw-input-agent) | 只识别手势，不执行桌面动作 |
 | [`tools/page-preview`](tools/page-preview) | 用鼠标预览 PageSlide 动画 |
@@ -249,10 +285,11 @@ cd window-to-mac
 
 - 四指横向切页和 Windows 桌面动画；
 - 全部窗口总览与当前应用窗口总览；
+- macOS 式三指拖动与划选文字（绝对坐标注入，无指针加速抖动）；
 - 设置窗口、托盘、自启和安装/卸载脚本；
 - PTP 解析、状态机、窗口目录和几何测试。
 
-仍在推进的工作包括原生四指手势抑制、连续跨页与边界回弹体验和正式代码签名。
+仍在推进的工作包括原生手势抑制、连续跨页与边界回弹体验、三指拖动抬手续拖和正式代码签名。
 
 ## 参与贡献
 
@@ -267,7 +304,7 @@ cd window-to-mac
 
 ## English
 
-**Window to Mac** brings macOS-like four-finger gestures to Windows Precision Touchpads. Swipe horizontally to slide between maximized/full-screen app pages, swipe up for a Mission Control-style window overview, and swipe down to reveal windows from the current app. The main input path runs in user mode through Windows Raw Input and does not require a kernel driver.
+**Window to Mac** brings macOS-like gestures to Windows Precision Touchpads: three-finger drag to move windows, drag files and select text, plus four-finger gestures to slide between maximized/full-screen app pages, show a Mission Control-style window overview, and reveal windows from the current app. The main input path runs in user mode through Windows Raw Input and does not require a kernel driver.
 
 Keywords: `Windows`, `Precision Touchpad`, `trackpad gestures`, `Mission Control`, `Exposé`, `window overview`, `C++20`, `Win32`, `Raw Input`, `productivity`.
 

@@ -8,6 +8,10 @@ struct AgentSettings {
     bool enabled{true};
     bool pageSlide{true};
     bool windowOverview{true};
+    bool threeFingerDrag{true};
+    // Pointer pixels per normalized touchpad panel unit, in percent. A value
+    // of 100 maps a full-panel horizontal sweep to the monitor width.
+    int dragGainPercent{100};
     bool autoStart{};
 };
 

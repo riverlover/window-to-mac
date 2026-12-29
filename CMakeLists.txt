@@ -4,6 +4,11 @@ project(GestureSystemCore VERSION 0.1.0 LANGUAGES CXX)
 
 option(GESTURE_ENABLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
+if(MSVC)
+    # Source files contain UTF-8 literals and the test/tooling code throws.
+    add_compile_options(/utf-8 /EHsc)
+endif()
+
 if(MINGW)
     # Keep locally built diagnostic tools self-contained so they can run without
     # inheriting the portable compiler's bin directory in PATH.
@@ -13,6 +18,7 @@ endif()
 add_library(gesture_core STATIC
     src/common/types.cpp
     src/common/gesture_detector.cpp
+    src/common/three_finger_drag.cpp
     src/common/page_slide.cpp
     src/common/overview_layout.cpp
     src/ptp/hid_descriptor.cpp
@@ -54,6 +60,8 @@ if(WIN32)
         src/agent/window_catalog.cpp
         src/agent/settings.cpp
         src/agent/overlays.cpp
+        src/agent/mouse_drag.cpp
+        src/agent/ptp_hid_decoder.cpp
     )
 
     target_include_directories(gesture_platform
@@ -70,7 +78,8 @@ if(WIN32)
         _UNICODE
         NOMINMAX
     )
-    target_link_libraries(gesture_platform PUBLIC dwmapi ole32 shell32 propsys uuid)
+    target_link_libraries(gesture_platform PUBLIC
+        dwmapi ole32 shell32 propsys uuid hid setupapi)
 
     add_executable(gesture_agent_inventory
         tools/agent-inventory/main.cpp
@@ -90,6 +99,24 @@ if(WIN32)
     )
     target_link_libraries(gesture_page_preview PRIVATE gesture_platform gesture_core)
     target_compile_features(gesture_page_preview PRIVATE cxx_std_20)
+
+    add_executable(gesture_drag_preview
+        tools/drag-preview/main.cpp
+    )
+    target_link_libraries(gesture_drag_preview PRIVATE
+        gesture_platform
+        gesture_core
+        user32
+        gdi32
+    )
+    target_compile_features(gesture_drag_preview PRIVATE cxx_std_20)
+    target_compile_definitions(gesture_drag_preview PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+        UNICODE
+        _UNICODE
+        NOMINMAX
+    )
 
     add_executable(gesture_driver_probe
         tools/driver-probe/main.cpp
@@ -195,4 +222,3 @@ endif()
 
 enable_testing()
 add_test(NAME gesture_core_tests COMMAND gesture_core_tests)
-

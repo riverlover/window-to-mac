@@ -2,8 +2,12 @@
 
 $targetDir = Join-Path $env:LOCALAPPDATA "PtpGestureAgent"
 $startupFolder = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
-$settingsShortcut = Join-Path $startupFolder "PTP 四指手势.lnk"
-$uninstallShortcut = Join-Path $startupFolder "卸载 PTP 四指手势.lnk"
+$settingsShortcut = Join-Path $startupFolder "Window to Mac.lnk"
+$uninstallShortcut = Join-Path $startupFolder "卸载 Window to Mac.lnk"
+$legacyShortcuts = @(
+    (Join-Path $startupFolder "PTP 四指手势.lnk"),
+    (Join-Path $startupFolder "卸载 PTP 四指手势.lnk")
+)
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $startupApprovedRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
@@ -42,7 +46,7 @@ $remainingProcesses = @(
     Get-Process -Name gesture_agent,gesture_raw_input_agent -ErrorAction SilentlyContinue
 )
 
-foreach ($shortcut in @($settingsShortcut, $uninstallShortcut)) {
+foreach ($shortcut in @($settingsShortcut, $uninstallShortcut) + $legacyShortcuts) {
     if (Test-Path -LiteralPath $shortcut) {
         Remove-Item -LiteralPath $shortcut -Force
     }
@@ -58,7 +62,7 @@ $message = if ($remainingProcesses.Count -gt 0) {
         "进程退出后，安装目录会自动清理。"
 }
 else {
-    "PTP 四指手势已卸载。`n`nWindows 原生触摸板设置不会被修改。"
+    "Window to Mac 已卸载。`n`nWindows 原生触摸板设置不会被修改。"
 }
 $shell.Popup($message, 0, "Window to Mac 卸载完成", 64) | Out-Null
 

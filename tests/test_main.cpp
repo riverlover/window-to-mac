@@ -5,6 +5,7 @@
 #include "gesture/ptp/hid_descriptor.hpp"
 #include "gesture/ptp/report_decoder.hpp"
 #include "gesture/ptp/synaptics_report.hpp"
+#include "gesture/three_finger_drag.hpp"
 
 #include <array>
 #include <cmath>
@@ -509,6 +510,207 @@ void testOverviewLayoutFitsWindowsIntoNonOverlappingCards() {
     }
 }
 
+gesture::ContactFrame makeThreeFingerFrame(
+    std::int64_t timestampNs,
+    double dxMm,
+    double dyMm,
+    std::uint8_t contactCount = 3,
+    const std::array<std::uint16_t, 3>& ids = {1, 2, 3}) {
+
+    gesture::ContactFrame frame{};
+    frame.timestampNs = timestampNs;
+    frame.sequence = static_cast<std::uint32_t>(timestampNs / 1'000'000);
+    frame.panelWidthMm = 100.0;
+    frame.panelHeightMm = 70.0;
+    frame.reportedContactCount = contactCount;
+    frame.contactCount = contactCount;
+    constexpr double baseX[] = {0.25, 0.50, 0.75};
+    for (std::uint8_t i = 0; i < contactCount; ++i) {
+        frame.contacts[i] = gesture::Contact{
+            ids[i],
+            baseX[i] + dxMm / frame.panelWidthMm,
+            0.50 + dyMm / frame.panelHeightMm,
+            true,
+            true};
+    }
+    return frame;
+}
+
+gesture::ThreeFingerDragDetector makeThreeFingerDragDetector() {
+    gesture::ThreeFingerDragConfig config{};
+    config.stableFrameCount = 2;
+    config.landingWindowMs = 100.0;
+    config.deadZoneMm = 1.2;
+    config.positionFilterWeight = 1.0;
+    return gesture::ThreeFingerDragDetector(config);
+}
+
+void testThreeFingerDragBeginsAfterDeadZone() {
+    auto detector = makeThreeFingerDragDetector();
+    const auto candidate = detector.process(makeThreeFingerFrame(0, 0, 0));
+    CHECK(candidate.sessionActive);
+    CHECK(!candidate.dragging);
+    CHECK(!candidate.began);
+
+    const auto stable = detector.process(makeThreeFingerFrame(8'000'000, 0.4, 0));
+    CHECK(!stable.dragging);
+
+    const auto belowDeadZone = detector.process(makeThreeFingerFrame(16'000'000, 1.0, 0));
+    CHECK(!belowDeadZone.dragging);
+
+    const auto began = detector.process(makeThreeFingerFrame(24'000'000, 2.0, 0));
+    CHECK(began.began);
+    CHECK(began.dragging);
+    CHECK(!began.ended);
+    checkNear(began.displacementXMm, 2.0, 1e-6);
+    checkNear(began.displacementXNorm, 0.02, 1e-9);
+
+    const auto moved = detector.process(makeThreeFingerFrame(32'000'000, 5.0, 1.0));
+    CHECK(moved.dragging);
+    CHECK(!moved.began);
+    checkNear(moved.displacementXMm, 5.0, 1e-6);
+    checkNear(moved.displacementYMm, 1.0, 1e-6);
+
+    const auto ended = detector.process(makeThreeFingerFrame(40'000'000, 5.0, 1.0, 0));
+    CHECK(ended.ended);
+    CHECK(ended.dragging);
+    CHECK(!ended.sessionActive);
+    checkNear(ended.displacementXMm, 5.0, 1e-6);
+    CHECK(!detector.isDragging());
+    CHECK(!detector.hasSession());
+
+    const auto idle = detector.process(makeThreeFingerFrame(48'000'000, 5.0, 1.0, 0));
+    CHECK(!idle.sessionActive);
+    CHECK(!idle.dragging);
+    CHECK(!idle.ended);
+}
+
+void testThreeFingerTapDoesNotPress() {
+    auto detector = makeThreeFingerDragDetector();
+    (void)detector.process(makeThreeFingerFrame(0, 0, 0));
+    (void)detector.process(makeThreeFingerFrame(8'000'000, 0.2, 0));
+    (void)detector.process(makeThreeFingerFrame(16'000'000, 0.5, 0));
+    const auto ended = detector.process(makeThreeFingerFrame(24'000'000, 0.0, 0.0, 0));
+    CHECK(!ended.began);
+    CHECK(!ended.dragging);
+    CHECK(ended.cancelled);
+    CHECK(!detector.isDragging());
+}
+
+void testThirdFingerAddedDuringScrollDoesNotStartDrag() {
+    auto detector = makeThreeFingerDragDetector();
+    (void)detector.process(makeThreeFingerFrame(0, 0.0, 0.0, 2));
+    (void)detector.process(makeThreeFingerFrame(150'000'000, 5.0, 0.0, 2));
+    for (int i = 0; i < 4; ++i) {
+        const auto update = detector.process(makeThreeFingerFrame(
+            158'000'000 + static_cast<std::int64_t>(i) * 8'000'000,
+            5.0 + static_cast<double>(i) * 2.0,
+            0.0,
+            3));
+        CHECK(!update.dragging);
+        CHECK(!update.began);
+    }
+
+    (void)detector.process(makeThreeFingerFrame(200'000'000, 0.0, 0.0, 0));
+    (void)detector.process(makeThreeFingerFrame(300'000'000, 0.0, 0.0));
+    const auto began = detector.process(
+        makeThreeFingerFrame(308'000'000, 2.0, 0.0));
+    CHECK(began.began);
+    CHECK(began.dragging);
+}
+
+void testThreeFingerDetectorIgnoresFourFingerFrames() {
+    auto detector = makeThreeFingerDragDetector();
+    for (int i = 0; i < 4; ++i) {
+        const auto update = detector.process(makeFrame(
+            static_cast<std::int64_t>(i) * 8'000'000,
+            0.0,
+            0.0,
+            4));
+        CHECK(!update.sessionActive);
+        CHECK(!update.dragging);
+    }
+}
+
+void testThreeFingerDragEndsWhenContactChanges() {
+    auto detector = makeThreeFingerDragDetector();
+    (void)detector.process(makeThreeFingerFrame(0, 0.0, 0.0));
+    (void)detector.process(makeThreeFingerFrame(8'000'000, 0.0, 0.0));
+    const auto began = detector.process(makeThreeFingerFrame(16'000'000, 3.0, 0.0));
+    CHECK(began.began);
+
+    const auto ended = detector.process(makeThreeFingerFrame(
+        24'000'000,
+        3.0,
+        0.0,
+        3,
+        {1, 2, 4}));
+    CHECK(ended.ended);
+    CHECK(ended.dragging);
+    CHECK(!ended.sessionActive);
+    checkNear(ended.displacementXMm, 3.0, 1e-6);
+    CHECK(!detector.isDragging());
+
+    const auto idle = detector.process(makeThreeFingerFrame(
+        32'000'000,
+        3.0,
+        0.0,
+        3,
+        {1, 2, 4}));
+    CHECK(!idle.sessionActive);
+}
+
+void testThreeFingerDragEndsOnReportTimeout() {
+    auto detector = makeThreeFingerDragDetector();
+    (void)detector.process(makeThreeFingerFrame(0, 0.0, 0.0));
+    (void)detector.process(makeThreeFingerFrame(8'000'000, 0.0, 0.0));
+    const auto began = detector.process(makeThreeFingerFrame(16'000'000, 3.0, 0.0));
+    CHECK(began.began);
+
+    const auto ended = detector.process(makeThreeFingerFrame(600'000'000, 3.0, 0.0));
+    CHECK(ended.ended);
+    CHECK(ended.dragging);
+    CHECK(!detector.isDragging());
+
+    const auto after = detector.process(makeThreeFingerFrame(608'000'000, 3.0, 0.0));
+    CHECK(!after.sessionActive);
+}
+
+void testThreeFingerDragIgnoresPositionJump() {
+    auto detector = makeThreeFingerDragDetector();
+    (void)detector.process(makeThreeFingerFrame(0, 0.0, 0.0));
+    (void)detector.process(makeThreeFingerFrame(8'000'000, 0.0, 0.0));
+    const auto began = detector.process(makeThreeFingerFrame(16'000'000, 3.0, 0.0));
+    CHECK(began.began);
+    checkNear(began.displacementXMm, 3.0, 1e-6);
+
+    const auto jumped = detector.process(makeThreeFingerFrame(24'000'000, 40.0, 0.0));
+    checkNear(jumped.displacementXMm, 3.0, 1e-6);
+
+    const auto resumed = detector.process(makeThreeFingerFrame(32'000'000, 41.0, 0.0));
+    checkNear(resumed.displacementXMm, 4.0, 1e-6);
+}
+
+void testThreeFingerStartCanBeSuppressedByFourFingerGesture() {
+    auto detector = makeThreeFingerDragDetector();
+    const auto suppressed = detector.process(makeThreeFingerFrame(0, 0.0, 0.0), false);
+    CHECK(!suppressed.sessionActive);
+    const auto stillSuppressed = detector.process(
+        makeThreeFingerFrame(8'000'000, 2.0, 0.0),
+        false);
+    CHECK(!stillSuppressed.dragging);
+
+    // The three contacts are now older than the landing window, so letting
+    // the detector run again when the four-finger gesture ends must not start
+    // a drag from the same three fingers.
+    const auto stale = detector.process(makeThreeFingerFrame(200'000'000, 0.0, 0.0), true);
+    CHECK(!stale.sessionActive);
+
+    (void)detector.process(makeThreeFingerFrame(208'000'000, 0.0, 0.0, 0), false);
+    const auto fresh = detector.process(makeThreeFingerFrame(300'000'000, 0.0, 0.0), true);
+    CHECK(fresh.sessionActive);
+}
+
 struct TestCase {
     const char* name;
     std::function<void()> body;
@@ -537,6 +739,14 @@ int main() {
         {"page slide settle uses takeover position and direction", testPageSlideSettleUsesTakeoverPositionAndDirection},
         {"page slide thumbnail preserves source aspect", testPageSlideThumbnailPreservesSourceAspect},
         {"overview layout fits windows without overlap", testOverviewLayoutFitsWindowsIntoNonOverlappingCards},
+        {"three finger drag begins after dead zone", testThreeFingerDragBeginsAfterDeadZone},
+        {"three finger tap does not press", testThreeFingerTapDoesNotPress},
+        {"third finger added during scroll does not start drag", testThirdFingerAddedDuringScrollDoesNotStartDrag},
+        {"three finger detector ignores four finger frames", testThreeFingerDetectorIgnoresFourFingerFrames},
+        {"three finger drag ends when contact changes", testThreeFingerDragEndsWhenContactChanges},
+        {"three finger drag ends on report timeout", testThreeFingerDragEndsOnReportTimeout},
+        {"three finger drag ignores position jump", testThreeFingerDragIgnoresPositionJump},
+        {"three finger start can be suppressed by four finger gesture", testThreeFingerStartCanBeSuppressedByFourFingerGesture},
     };
 
     std::size_t passed = 0;
@@ -553,4 +763,3 @@ int main() {
     std::cout << passed << "/" << tests.size() << " tests passed\n";
     return passed == tests.size() ? 0 : 1;
 }
-

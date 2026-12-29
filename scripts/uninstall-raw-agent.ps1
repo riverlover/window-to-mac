@@ -3,14 +3,17 @@
 $targetDir = Join-Path $env:LOCALAPPDATA "PtpGestureAgent"
 $expectedPrefix = Join-Path $env:LOCALAPPDATA "PtpGestureAgent"
 $legacyStartupShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\PTP Gesture Agent.lnk"
-$settingsShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PTP 四指手势.lnk"
+$settingsShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Window to Mac.lnk"
+$uninstallShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\卸载 Window to Mac.lnk"
+$legacySettingsShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PTP 四指手势.lnk"
+$legacyUninstallShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\卸载 PTP 四指手势.lnk"
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $startupApprovedRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 Get-Process -Name gesture_agent,gesture_raw_input_agent -ErrorAction SilentlyContinue |
     Stop-Process -Force
 
-foreach ($shortcut in @($legacyStartupShortcut, $settingsShortcut)) {
+foreach ($shortcut in @($legacyStartupShortcut, $settingsShortcut, $uninstallShortcut, $legacySettingsShortcut, $legacyUninstallShortcut)) {
     if (Test-Path -LiteralPath $shortcut) {
         Remove-Item -LiteralPath $shortcut -Force
         Write-Host "Removed shortcut: $shortcut"

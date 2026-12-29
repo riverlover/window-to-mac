@@ -22,8 +22,12 @@ $targetExe = Join-Path $targetDir "gesture_agent.exe"
 $logPath = Join-Path $targetDir "agent.log"
 $startupFolder = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup"
 $legacyStartupShortcut = Join-Path $startupFolder "PTP Gesture Agent.lnk"
-$settingsShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PTP 四指手势.lnk"
-$uninstallShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\卸载 PTP 四指手势.lnk"
+$settingsShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Window to Mac.lnk"
+$uninstallShortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\卸载 Window to Mac.lnk"
+$legacyShortcuts = @(
+    (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PTP 四指手势.lnk"),
+    (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\卸载 PTP 四指手势.lnk")
+)
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $startupApprovedRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
@@ -68,6 +72,11 @@ foreach ($legacyFile in $legacyFiles) {
 }
 
 $shell = New-Object -ComObject WScript.Shell
+foreach ($legacyShortcut in $legacyShortcuts) {
+    if (Test-Path -LiteralPath $legacyShortcut) {
+        Remove-Item -LiteralPath $legacyShortcut -Force
+    }
+}
 if (Test-Path -LiteralPath $settingsShortcut) {
     Remove-Item -LiteralPath $settingsShortcut -Force
 }
@@ -76,7 +85,7 @@ $shortcut.TargetPath = $targetExe
 $shortcut.Arguments = ""
 $shortcut.WorkingDirectory = $targetDir
 $shortcut.IconLocation = "$targetExe,0"
-$shortcut.Description = "四指手势设置"
+$shortcut.Description = "触控板手势设置"
 $shortcut.Save()
 
 if (Test-Path -LiteralPath (Join-Path $targetDir "uninstall.cmd")) {
@@ -87,7 +96,7 @@ if (Test-Path -LiteralPath (Join-Path $targetDir "uninstall.cmd")) {
     $uninstall.TargetPath = Join-Path $targetDir "uninstall.cmd"
     $uninstall.WorkingDirectory = $targetDir
     $uninstall.IconLocation = "$targetExe,0"
-    $uninstall.Description = "卸载 PTP 四指手势"
+    $uninstall.Description = "卸载 Window to Mac"
     $uninstall.Save()
 }
 
@@ -135,8 +144,9 @@ Write-Host "Uninstall with: .\scripts\uninstall-agent.ps1"
 
 if ($ShowInstallMessage) {
     $message = "Window to Mac 已安装完成。`n`n" +
-        "接下来请把 Windows 原生四指手势设为: 无`n" +
+        "接下来请把 Windows 原生三指和四指手势都设为: 无`n" +
         "设置 > 蓝牙和设备 > 触摸板 > 三指和四指手势。`n`n" +
+        "三指按住拖动即可移动窗口、拖放文件或划选文字。`n`n" +
         "点击确定后将打开手势设置。"
     $shell.Popup($message, 0, "Window to Mac 安装完成", 64) | Out-Null
 }

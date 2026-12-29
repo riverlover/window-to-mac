@@ -1,9 +1,12 @@
 #include "gesture/agent/overlays.hpp"
+#include "gesture/agent/mouse_drag.hpp"
+#include "gesture/agent/ptp_hid_decoder.hpp"
 #include "gesture/agent/settings.hpp"
 #include "gesture/agent/window_catalog.hpp"
 #include "gesture/gesture_detector.hpp"
 #include "gesture/page_slide.hpp"
 #include "gesture/ptp/synaptics_report.hpp"
+#include "gesture/three_finger_drag.hpp"
 #include "gesture/types.hpp"
 
 #include <Windows.h>
@@ -38,6 +41,7 @@ constexpr UINT kMenuPageSlide = 2003;
 constexpr UINT kMenuOverview = 2004;
 constexpr UINT kMenuPreviewOverview = 2005;
 constexpr UINT kMenuExit = 2006;
+constexpr UINT kMenuThreeFingerDrag = 2007;
 
 constexpr int kControlEnable = 3001;
 constexpr int kControlPageSlide = 3002;
@@ -47,6 +51,7 @@ constexpr int kControlWindowsSettings = 3005;
 constexpr int kControlPreviewOverview = 3006;
 constexpr int kControlClose = 3007;
 constexpr int kControlPreviewPage = 3008;
+constexpr int kControlThreeFingerDrag = 3009;
 constexpr COLORREF kWindowBackground = RGB(244, 247, 251);
 constexpr COLORREF kCardBackground = RGB(255, 255, 255);
 constexpr COLORREF kCardBorder = RGB(226, 232, 240);
@@ -119,12 +124,24 @@ std::int64_t timestampNs(LARGE_INTEGER counter, LARGE_INTEGER frequency) {
         counter.QuadPart * 1'000'000'000LL / frequency.QuadPart);
 }
 
+std::string hexBytes(const std::uint8_t* data, std::size_t size) {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string text;
+    text.reserve(size * 2);
+    for (std::size_t i = 0; i < size; ++i) {
+        text.push_back(kHex[(data[i] >> 4U) & 0x0FU]);
+        text.push_back(kHex[data[i] & 0x0FU]);
+    }
+    return text;
+}
+
 struct SettingsWindowState {
     HWND window{};
     SettingsWindow* owner{};
     HWND enableCheckbox{};
     HWND pageSlideCheckbox{};
     HWND overviewCheckbox{};
+    HWND threeFingerCheckbox{};
     HWND autoStartCheckbox{};
     HWND title{};
     HWND subtitle{};
@@ -135,6 +152,8 @@ struct SettingsWindowState {
     HWND pageSlideDescription{};
     HWND overviewTitle{};
     HWND overviewDescription{};
+    HWND threeFingerTitle{};
+    HWND threeFingerDescription{};
     HWND launchTitle{};
     HWND autoStartTitle{};
     HWND launchDescription{};
@@ -202,6 +221,7 @@ public:
     void toggleEnabled();
     void togglePageSlide();
     void toggleOverview();
+    void toggleThreeFingerDrag();
     void previewPageSlide();
     void previewOverview();
     void writeLine(const std::string& line);
@@ -224,6 +244,7 @@ private:
     void removeTrayIcon();
     void showTrayMenu(POINT point);
     void handleRawInput(LPARAM lParam);
+    void applyThreeFingerDrag(const gesture::ThreeFingerDragUpdate& update);
     void onGestureCandidate();
     void onGestureUpdate(
         const gesture::ContactFrame& frame,
@@ -251,8 +272,12 @@ private:
     bool diagnostic_{};
     std::optional<std::ofstream> log_;
     gesture::GestureDetector detector_;
+    gesture::ThreeFingerDragDetector threeFingerDragDetector_;
+    gesture::agent::MouseDragInjector dragInjector_;
+    gesture::agent::PtpHidDecoderCache ptpDecoders_;
     gesture::GesturePhase lastGesturePhase_{gesture::GesturePhase::Idle};
     std::uint32_t frameSequence_{};
+    bool ptpFrameLogged_{};
     LARGE_INTEGER qpcFrequency_{};
     bool gestureCatalogCaptured_{};
     std::optional<gesture::agent::WindowCatalogSnapshot> gestureCatalog_;
@@ -315,7 +340,7 @@ bool SettingsWindow::create(HINSTANCE instance) {
         0,
         0,
         scale(760),
-        scale(600)};
+        scale(660)};
     AdjustWindowRectExForDpi(
         &windowBounds,
         windowStyle,
@@ -414,14 +439,20 @@ void SettingsWindow::refresh() {
         state_.overviewCheckbox,
         settings.windowOverview ? BST_CHECKED : BST_UNCHECKED);
     Button_SetCheck(
+        state_.threeFingerCheckbox,
+        settings.threeFingerDrag ? BST_CHECKED : BST_UNCHECKED);
+    Button_SetCheck(
         state_.autoStartCheckbox,
         settings.autoStart ? BST_CHECKED : BST_UNCHECKED);
     EnableWindow(state_.pageSlideCheckbox, settings.enabled);
     EnableWindow(state_.overviewCheckbox, settings.enabled);
+    EnableWindow(state_.threeFingerCheckbox, settings.enabled);
     EnableWindow(state_.pageSlideTitle, settings.enabled);
     EnableWindow(state_.pageSlideDescription, settings.enabled);
     EnableWindow(state_.overviewTitle, settings.enabled);
     EnableWindow(state_.overviewDescription, settings.enabled);
+    EnableWindow(state_.threeFingerTitle, settings.enabled);
+    EnableWindow(state_.threeFingerDescription, settings.enabled);
     EnableWindow(
         state_.previewPageButton,
         settings.enabled && settings.pageSlide);
@@ -549,6 +580,7 @@ void SettingsWindow::applyFonts() {
              state_.masterTitle,
              state_.pageSlideTitle,
              state_.overviewTitle,
+             state_.threeFingerTitle,
              state_.autoStartTitle,
              state_.conflictTitle}) {
         setFont(control, state_.bodyFont);
@@ -557,6 +589,7 @@ void SettingsWindow::applyFonts() {
              state_.masterDescription,
              state_.pageSlideDescription,
              state_.overviewDescription,
+             state_.threeFingerDescription,
              state_.launchDescription,
              state_.conflictDescription,
              state_.tip,
@@ -598,20 +631,23 @@ void SettingsWindow::layoutControls(HWND window) {
     place(state_.overviewTitle, 44, 262, 560, 24);
     place(state_.overviewDescription, 44, 287, 570, 22);
     place(state_.overviewCheckbox, 670, 265, 48, 28);
+    place(state_.threeFingerTitle, 44, 317, 560, 24);
+    place(state_.threeFingerDescription, 44, 342, 570, 22);
+    place(state_.threeFingerCheckbox, 670, 320, 48, 28);
 
-    place(state_.launchTitle, 44, 340, 300, 22);
-    place(state_.autoStartTitle, 44, 374, 500, 24);
-    place(state_.launchDescription, 44, 399, 570, 22);
-    place(state_.autoStartCheckbox, 670, 378, 48, 28);
-    place(state_.conflictTitle, 44, 424, 500, 24);
-    place(state_.conflictDescription, 44, 448, 500, 22);
-    place(state_.windowsSettingsButton, 574, 422, 138, 36);
+    place(state_.launchTitle, 44, 395, 300, 22);
+    place(state_.autoStartTitle, 44, 429, 500, 24);
+    place(state_.launchDescription, 44, 454, 570, 22);
+    place(state_.autoStartCheckbox, 670, 433, 48, 28);
+    place(state_.conflictTitle, 44, 479, 500, 24);
+    place(state_.conflictDescription, 44, 503, 500, 22);
+    place(state_.windowsSettingsButton, 574, 477, 138, 36);
 
-    place(state_.tip, 56, 501, 650, 24);
-    place(state_.previewPageButton, 28, 552, 104, 36);
-    place(state_.previewOverviewButton, 142, 552, 104, 36);
-    place(state_.footerHint, 258, 559, 310, 22);
-    place(state_.closeButton, 632, 552, 100, 36);
+    place(state_.tip, 56, 556, 650, 24);
+    place(state_.previewPageButton, 28, 607, 104, 36);
+    place(state_.previewOverviewButton, 142, 607, 104, 36);
+    place(state_.footerHint, 258, 614, 310, 22);
+    place(state_.closeButton, 632, 607, 100, 36);
 }
 
 void SettingsWindow::createControls(HWND window) {
@@ -665,8 +701,8 @@ void SettingsWindow::createControls(HWND window) {
     };
 
     state_.title = createStatic(L"Window to Mac");
-    state_.subtitle = createStatic(L"四指触控板手势控制中心");
-    state_.masterTitle = createStatic(L"四指手势");
+    state_.subtitle = createStatic(L"触控板手势控制中心");
+    state_.masterTitle = createStatic(L"触控板手势");
     state_.masterDescription = createStatic(L"");
     state_.featuresTitle = createStatic(L"手势功能");
     state_.pageSlideTitle = createStatic(L"整屏页面切换");
@@ -675,23 +711,28 @@ void SettingsWindow::createControls(HWND window) {
     state_.overviewTitle = createStatic(L"窗口总览");
     state_.overviewDescription =
         createStatic(L"四指上滑查看全部窗口，下滑聚焦当前应用");
+    state_.threeFingerTitle = createStatic(L"三指拖动");
+    state_.threeFingerDescription =
+        createStatic(L"三指按住拖移，移动窗口、文件和划选文字");
     state_.launchTitle = createStatic(L"启动与系统");
     state_.autoStartTitle = createStatic(L"登录后自动启动");
     state_.launchDescription =
         createStatic(L"登录 Windows 后自动恢复后台服务");
     state_.conflictTitle = createStatic(L"避免与系统手势冲突");
     state_.conflictDescription =
-        createStatic(L"请在触摸板设置中将四指手势设为“无”");
+        createStatic(L"请在触摸板设置中将三指和四指手势设为“无”");
     state_.tip = createStatic(
         L"设置会自动保存；关闭窗口后服务仍在后台运行。");
     state_.footerHint =
         createStatic(L"先在桌面打开两个应用，再测试完整效果。");
 
-    state_.enableCheckbox = createSwitch(L"启用四指手势", kControlEnable);
+    state_.enableCheckbox = createSwitch(L"启用手势", kControlEnable);
     state_.pageSlideCheckbox =
         createSwitch(L"启用整屏页面切换", kControlPageSlide);
     state_.overviewCheckbox =
         createSwitch(L"启用窗口总览", kControlOverview);
+    state_.threeFingerCheckbox =
+        createSwitch(L"启用三指拖动", kControlThreeFingerDrag);
     state_.autoStartCheckbox =
         createSwitch(L"登录 Windows 后自动启动", kControlAutoStart);
 
@@ -835,37 +876,37 @@ void SettingsWindow::paintBackground(HDC device) {
         scale(24),
         scale(162),
         scale(736),
-        scale(318)};
+        scale(373)};
     RECT launchCard{
         scale(24),
-        scale(330),
+        scale(385),
         scale(736),
-        scale(478)};
+        scale(533)};
     for (const auto& card : {masterCard, featuresCard, launchCard}) {
         rounded(card, kCardBackground, kCardBorder, scale(12));
     }
     divider(44, 198, 716);
-    divider(44, 366, 716);
+    divider(44, 421, 716);
 
     RECT tipCard{
         scale(24),
-        scale(490),
+        scale(545),
         scale(736),
-        scale(538)};
+        scale(593)};
     rounded(tipCard, kTipBackground, kTipBorder, scale(10));
     const auto tipBrush = CreateSolidBrush(kAccent);
     const auto oldTipBrush = SelectObject(device, tipBrush);
     const auto oldTipPen = SelectObject(device, noPen);
-    Ellipse(device, scale(40), scale(502), scale(58), scale(520));
+    Ellipse(device, scale(40), scale(557), scale(58), scale(575));
     SelectObject(device, oldTipPen);
     SelectObject(device, oldTipBrush);
     DeleteObject(tipBrush);
     SetTextColor(device, RGB(255, 255, 255));
     RECT infoIcon{
         scale(40),
-        scale(501),
+        scale(556),
         scale(58),
-        scale(521)};
+        scale(576)};
     DrawTextW(
         device,
         L"i",
@@ -880,6 +921,7 @@ void SettingsWindow::drawOwnerItem(const DRAWITEMSTRUCT& item) {
     case kControlEnable:
     case kControlPageSlide:
     case kControlOverview:
+    case kControlThreeFingerDrag:
     case kControlAutoStart:
         drawSwitch(item);
         break;
@@ -904,7 +946,9 @@ void SettingsWindow::drawSwitch(const DRAWITEMSTRUCT& item) {
                 ? settings.pageSlide
                 : item.CtlID == kControlOverview
                     ? settings.windowOverview
-                    : settings.autoStart;
+                    : item.CtlID == kControlThreeFingerDrag
+                        ? settings.threeFingerDrag
+                        : settings.autoStart;
     const auto enabled = IsWindowEnabled(item.hwndItem) != FALSE;
     RECT track = item.rcItem;
     track.left += scale(3);
@@ -1044,6 +1088,10 @@ void SettingsWindow::onCommand(int command) {
         settings.windowOverview = !settings.windowOverview;
         runtime_.applySettings(true);
         break;
+    case kControlThreeFingerDrag:
+        settings.threeFingerDrag = !settings.threeFingerDrag;
+        runtime_.applySettings(true);
+        break;
     case kControlAutoStart:
         settings.autoStart = !settings.autoStart;
         runtime_.applySettings(true);
@@ -1119,6 +1167,8 @@ LRESULT SettingsWindow::handle(
             control == state_.pageSlideDescription ||
             control == state_.overviewTitle ||
             control == state_.overviewDescription ||
+            control == state_.threeFingerTitle ||
+            control == state_.threeFingerDescription ||
             control == state_.launchTitle ||
             control == state_.autoStartTitle ||
             control == state_.launchDescription ||
@@ -1139,6 +1189,7 @@ LRESULT SettingsWindow::handle(
             control == state_.masterDescription ||
             control == state_.pageSlideDescription ||
             control == state_.overviewDescription ||
+            control == state_.threeFingerDescription ||
             control == state_.launchDescription ||
             control == state_.conflictDescription ||
             control == state_.tip ||
@@ -1247,6 +1298,20 @@ bool Runtime::initialize(HINSTANCE instance) {
         return false;
     }
 
+    ptpDecoders_.refresh();
+    writeLine("ptp hid decoders: " + std::to_string(ptpDecoders_.decoderCount()));
+    if (const auto* decoder = ptpDecoders_.firstDecoder()) {
+        writeLine(
+            "ptp hid decoder: slots=" +
+            std::to_string(decoder->contactSlotCount()) +
+            " reportBytes=" +
+            std::to_string(decoder->inputReportByteLength()) +
+            " panelMm=" +
+            std::to_string(decoder->panelWidthMm()) +
+            "x" +
+            std::to_string(decoder->panelHeightMm()));
+    }
+
     if (!settingsWindow_.create(instance)) {
         return false;
     }
@@ -1258,6 +1323,9 @@ bool Runtime::initialize(HINSTANCE instance) {
 }
 
 void Runtime::shutdown() {
+    threeFingerDragDetector_.reset();
+    dragInjector_.end();
+    ptpDecoders_.clear();
     hideOverlays();
     removeTrayIcon();
     settingsWindow_.destroy();
@@ -1347,6 +1415,10 @@ void Runtime::applySettings(bool persist) {
         detector_.reset();
         lastGesturePhase_ = gesture::GesturePhase::Idle;
     }
+    if (!settings_.enabled || !settings_.threeFingerDrag) {
+        threeFingerDragDetector_.reset();
+        dragInjector_.end();
+    }
     settingsWindow_.refresh();
 }
 
@@ -1362,6 +1434,11 @@ void Runtime::togglePageSlide() {
 
 void Runtime::toggleOverview() {
     settings_.windowOverview = !settings_.windowOverview;
+    applySettings(true);
+}
+
+void Runtime::toggleThreeFingerDrag() {
+    settings_.threeFingerDrag = !settings_.threeFingerDrag;
     applySettings(true);
 }
 
@@ -1436,7 +1513,7 @@ void Runtime::addTrayIcon() {
     if (!data.hIcon) {
         data.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     }
-    wcscpy_s(data.szTip, L"四指手势");
+    wcscpy_s(data.szTip, L"触控板手势");
     if (Shell_NotifyIconW(NIM_ADD, &data)) {
         trayAdded_ = true;
         data.uVersion = NOTIFYICON_VERSION_4;
@@ -1461,7 +1538,7 @@ void Runtime::showTrayMenu(POINT point) {
     if (!menu) {
         return;
     }
-    const auto statePrefix = settings_.enabled ? L"四指手势：已开启" : L"四指手势：已暂停";
+    const auto statePrefix = settings_.enabled ? L"手势：已开启" : L"手势：已暂停";
     AppendMenuW(menu, MF_STRING, kMenuToggle, statePrefix);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuSettings, L"打开设置...");
@@ -1475,6 +1552,11 @@ void Runtime::showTrayMenu(POINT point) {
         MF_STRING | (settings_.windowOverview ? MF_CHECKED : 0),
         kMenuOverview,
         L"窗口总览手势");
+    AppendMenuW(
+        menu,
+        MF_STRING | (settings_.threeFingerDrag ? MF_CHECKED : 0),
+        kMenuThreeFingerDrag,
+        L"三指拖动");
     AppendMenuW(menu, MF_STRING, kMenuPreviewOverview, L"测试窗口总览");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"退出");
@@ -1503,6 +1585,9 @@ void Runtime::showTrayMenu(POINT point) {
         break;
     case kMenuOverview:
         toggleOverview();
+        break;
+    case kMenuThreeFingerDrag:
+        toggleThreeFingerDrag();
         break;
     case kMenuPreviewOverview:
         previewOverview();
@@ -1545,6 +1630,39 @@ gesture::ContactFrame Runtime::buildFrame(
     return frame;
 }
 
+void Runtime::applyThreeFingerDrag(
+    const gesture::ThreeFingerDragUpdate& update) {
+
+    if (update.cancelled) {
+        writeLine("three-finger drag cancelled");
+    }
+    if (update.began) {
+        if (!dragInjector_.begin(
+                static_cast<double>(settings_.dragGainPercent) / 100.0)) {
+            writeLine(
+                "three-finger drag begin failed: " +
+                std::to_string(dragInjector_.lastError()));
+            return;
+        }
+        writeLine("three-finger drag began");
+    }
+    if ((update.began || update.dragging) && dragInjector_.isDragging()) {
+        if (!dragInjector_.move(
+                update.displacementXNorm,
+                update.displacementYNorm)) {
+            writeLine(
+                "three-finger drag move failed: " +
+                std::to_string(dragInjector_.lastError()));
+            dragInjector_.end();
+            return;
+        }
+    }
+    if (update.ended) {
+        dragInjector_.end();
+        writeLine("three-finger drag ended");
+    }
+}
+
 void Runtime::handleRawInput(LPARAM lParam) {
     UINT size = 0;
     if (GetRawInputData(
@@ -1571,15 +1689,9 @@ void Runtime::handleRawInput(LPARAM lParam) {
         return;
     }
 
-    gesture::ptp::SynapticsFrame decoded{};
-    if (!gesture::ptp::decodeSynapticsPtpReport(
-            raw->data.hid.bRawData,
-            raw->data.hid.dwSizeHid,
-            decoded)) {
-        return;
-    }
-
     if (!settings_.enabled) {
+        threeFingerDragDetector_.reset();
+        dragInjector_.end();
         detector_.reset();
         lastGesturePhase_ = gesture::GesturePhase::Idle;
         return;
@@ -1587,10 +1699,69 @@ void Runtime::handleRawInput(LPARAM lParam) {
 
     LARGE_INTEGER counter{};
     QueryPerformanceCounter(&counter);
-    const auto frame = buildFrame(
-        decoded,
-        timestampNs(counter, qpcFrequency_));
+    const auto nowNs = timestampNs(counter, qpcFrequency_);
+
+    gesture::ContactFrame frame{};
+    bool decoded = false;
+    if (auto* decoder = ptpDecoders_.decoderFor(raw->header.hDevice)) {
+        decoded = decoder->decode(
+            raw->data.hid.bRawData,
+            raw->data.hid.dwSizeHid,
+            nowNs,
+            frameSequence_++,
+            frame);
+    }
+    if (!decoded) {
+        gesture::ptp::SynapticsFrame synaptics{};
+        if (!gesture::ptp::decodeSynapticsPtpReport(
+                raw->data.hid.bRawData,
+                raw->data.hid.dwSizeHid,
+                synaptics)) {
+            return;
+        }
+        frame = buildFrame(synaptics, nowNs);
+    }
+    if (!ptpFrameLogged_) {
+        ptpFrameLogged_ = true;
+        std::string detail =
+            "first ptp frame: contacts=" +
+            std::to_string(gesture::activeContactCount(frame)) +
+            " reported=" +
+            std::to_string(frame.reportedContactCount) +
+            " raw=" +
+            hexBytes(
+                raw->data.hid.bRawData,
+                std::min<std::size_t>(
+                    raw->data.hid.dwSizeHid,
+                    64));
+        for (std::size_t i = 0;
+             i < std::min<std::size_t>(frame.contactCount, frame.contacts.size());
+             ++i) {
+            const auto& contact = frame.contacts[i];
+            detail += " c" + std::to_string(contact.id) +
+                (contact.tip ? " tip=1" : " tip=0") +
+                (contact.confidence ? " conf=1" : " conf=0") +
+                " x=" + std::to_string(contact.x) +
+                " y=" + std::to_string(contact.y);
+        }
+        writeLine(detail);
+    }
+
     const auto update = detector_.process(frame);
+    const auto fourFingerActive =
+        update.phase == gesture::GesturePhase::Candidate ||
+        update.phase == gesture::GesturePhase::Tracking;
+
+    if (settings_.threeFingerDrag) {
+        const auto allowStart =
+            threeFingerDragDetector_.hasSession() || !fourFingerActive;
+        const auto dragUpdate =
+            threeFingerDragDetector_.process(frame, allowStart);
+        applyThreeFingerDrag(dragUpdate);
+    } else if (threeFingerDragDetector_.hasSession()) {
+        threeFingerDragDetector_.reset();
+        dragInjector_.end();
+    }
 
     const auto startsNewCandidate =
         update.phase == gesture::GesturePhase::Candidate &&
@@ -1974,6 +2145,8 @@ LRESULT Runtime::handleHostMessage(
     case WM_COMMAND:
         return 0;
     case WM_QUERYENDSESSION:
+        threeFingerDragDetector_.reset();
+        dragInjector_.end();
         gesture::agent::saveSettings(settings_);
         return TRUE;
     case WM_CLOSE:
@@ -2098,4 +2271,3 @@ int WINAPI WinMain(
     CoUninitialize();
     return result;
 }
-
