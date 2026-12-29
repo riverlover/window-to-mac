@@ -198,6 +198,24 @@ Raw Input 可以读取触点，但不能代替 Windows 取消原生手势。如�
 | 连续跨多页、边界回弹 | 仍在打磨 |
 | 安装包与签名 | 已提供预编译一键安装包；尚未购买代码签名证书 |
 
+## 分发与兼容性
+
+本程序不绑定当前电脑或当前触控板型号：
+
+- 构建产物是普通 Windows x64 可执行文件，安装只写入当前用户的 `%LOCALAPPDATA%`、HKCU 注册表和开始菜单，不需要管理员权限；MSVC 构建已静态链接 C/C++ 运行库，目标电脑不需要另装 VC++ Redistributable。
+- 触控板通过 Windows 通用 PTP HID 接口识别：没有写死硬件 ID 或设备路径，面板尺寸从 HID 描述符读取。已在 ELAN067D 上验证，Synaptics PTP 保留回退解码；不支持没有 Precision Touchpad 的旧式私有驱动触控板。
+- 每台目标电脑仍需要在“设置 > 蓝牙和设备 > 触摸板 > 三指和四指手势”里关闭对应的系统原生手势；代理的开关和灵敏度按当前用户保存，不随安装包复制。
+- 目前只提供 x64 构建；Windows 11 ARM64 可尝试 x64 模拟运行，但未验证；32 位系统不支持。
+- 默认以普通权限运行的实例无法拖动任务管理器等管理员窗口；需要时以管理员身份启动即可（UAC 安全桌面仍不可注入）。
+
+生成可分发的安装包和便携包：
+
+```powershell
+.\scripts\package-release.ps1 -Version 0.2.0
+```
+
+产物在 `dist/WindowToMac-Setup.exe`、`dist/WindowToMac-Portable.zip` 和 `dist/SHA256SUMS.txt`。
+
 ## 从源码构建
 
 发行版使用 LLVM-MinGW 构建，普通用户不需要执行本节。

@@ -7,6 +7,8 @@ option(GESTURE_ENABLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF
 if(MSVC)
     # Source files contain UTF-8 literals and the test/tooling code throws.
     add_compile_options(/utf-8 /EHsc)
+    # Ship a self-contained executable: no Visual C++ redistributable needed.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
 if(MINGW)
