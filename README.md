@@ -4,30 +4,33 @@
   <p><strong>给 Windows Precision Touchpad 加上 macOS 式三指拖动和四指桌面操作。</strong></p>
   <p>三指拖动与划选文字 · 整屏切页 · 全部窗口总览 · 当前应用 Exposé</p>
 
-  [![Download for Windows](https://img.shields.io/badge/Download-WindowToMac--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/18156581728/window-to-mac/releases/latest/download/WindowToMac-Setup.exe)
+  [![Download for Windows](https://img.shields.io/badge/Download-WindowToMac--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/riverlover/window-to-mac/releases/latest/download/WindowToMac-Setup.exe)
   [![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4?logo=windows&logoColor=white)](#兼容性)
   [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=c%2B%2B&logoColor=white)](#从源码构建)
   [![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-  [![Early Preview](https://img.shields.io/badge/status-early%20preview-f2b84b)](#项目状态)
-  [![GitHub stars](https://img.shields.io/github/stars/18156581728/window-to-mac?style=social)](https://github.com/18156581728/window-to-mac/stargazers)
+  [![build](https://github.com/riverlover/window-to-mac/actions/workflows/build.yml/badge.svg)](https://github.com/riverlover/window-to-mac/actions/workflows/build.yml)
+  [![Release](https://img.shields.io/github/v/release/riverlover/window-to-mac?color=2ea44f)](https://github.com/riverlover/window-to-mac/releases/latest)
+  [![GitHub stars](https://img.shields.io/github/stars/riverlover/window-to-mac?style=social)](https://github.com/riverlover/window-to-mac/stargazers)
 </div>
 
 **Window to Mac** 让你用触控板直接操作 Windows 桌面：三指按住拖动，移动窗口、拖放文件或划选文字；四指左右滑，在最大化/全屏应用之间做 1:1 整屏切换；四指上滑，打开全部窗口总览；四指下滑，只查看当前应用的所有窗口。
 
 它不依赖云服务，当前主链路不需要内核驱动，也不会把你的工作内容发往任何地方。项目已开源，代码和实现细节都可以审查。
 
+本仓库是 [18156581728/window-to-mac](https://github.com/18156581728/window-to-mac) 的二次开发版本，新增 macOS 式三指拖动、通用 Precision Touchpad（含 ELAN）解码、可调拖动灵敏度和自包含构建。感谢上游作者的原始四指手势实现。
+
 ## 下载安装
 
 <div align="center">
 
-  [![下载一键安装包](https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD-WindowToMac--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/18156581728/window-to-mac/releases/latest/download/WindowToMac-Setup.exe)
+  [![下载一键安装包](https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BD%BD-WindowToMac--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/riverlover/window-to-mac/releases/latest/download/WindowToMac-Setup.exe)
   [![下载便携版](https://img.shields.io/badge/%E4%BE%BF%E6%90%BA%E7%89%88-WindowToMac--Portable.zip-4053d6?style=for-the-badge)](#便携版)
 
 </div>
 
 普通用户不需要安装编译器、Git 或 winget。下载 `WindowToMac-Setup.exe` 后双击即可，安装到当前用户目录，不需要管理员权限。
 
-> 当前安装包尚未购买代码签名证书。Windows SmartScreen 可能显示“未知发布者”，可选择“更多信息 > 仍要运行”。如果你不希望绕过提示，可以核对 [SHA256SUMS.txt](https://github.com/18156581728/window-to-mac/releases/latest/download/SHA256SUMS.txt)，或按本文末尾的步骤从源码构建。
+> 当前安装包尚未购买代码签名证书。Windows SmartScreen 可能显示“未知发布者”，可选择“更多信息 > 仍要运行”。如果你不希望绕过提示，可以核对 [SHA256SUMS.txt](https://github.com/riverlover/window-to-mac/releases/latest/download/SHA256SUMS.txt)，或按本文末尾的步骤从源码构建。
 
 ## 效果预览
 
@@ -231,7 +234,7 @@ winget install --id Ninja-build.Ninja -e --scope user
 构建脚本会优先使用 `PATH` 中的工具，也会自动查找由 winget 安装的 LLVM-MinGW、CMake 和 Ninja：
 
 ```powershell
-git clone https://github.com/18156581728/window-to-mac.git
+git clone https://github.com/riverlover/window-to-mac.git
 cd window-to-mac
 .\scripts\build.ps1 -Configuration Release
 ```
@@ -257,7 +260,7 @@ cd window-to-mac
 生成 GitHub Release 使用的安装包和便携版：
 
 ```powershell
-.\scripts\package-release.ps1 -Version 0.1.0
+.\scripts\package-release.ps1 -Version 0.2.0
 ```
 
 项目使用 LLVM-MinGW、CMake 和 Ninja 构建；普通用户不需要安装这些工具。
@@ -299,7 +302,7 @@ cmake --build build\dev
 
 ## 项目状态
 
-这是一个已经可以在真机上工作的早期版本，主要能力已经打通：
+这是一个已经可以在真机上工作的版本，当前公开版本为 [`v0.2.0`](https://github.com/riverlover/window-to-mac/releases/tag/v0.2.0)，主要能力已经打通：
 
 - 四指横向切页和 Windows 桌面动画；
 - 全部窗口总览与当前应用窗口总览；
@@ -311,14 +314,29 @@ cmake --build build\dev
 
 ## 参与贡献
 
-欢迎提交 Issue 和 Pull Request。反馈触摸板失效时，请附上：
+欢迎提交 Issue 和 Pull Request。开始之前请先阅读：
+
+- [更新日志](CHANGELOG.md)
+- [贡献指南](CONTRIBUTING.md)
+- [安全策略](SECURITY.md)
+- [行为准则](CODE_OF_CONDUCT.md)
+- [Discussions](https://github.com/riverlover/window-to-mac/discussions)
+
+反馈触摸板失效时，请附上：
 
 - Windows 版本；
 - 触摸板型号和驱动信息；
-- `gesture_raw_input_probe.exe --list` 的输出；
+- 是否已关闭系统原生三指和四指手势；
+- `%LOCALAPPDATA%\PtpGestureAgent\agent.log` 中的相关片段；
 - 设置窗口中是否能触发“测试整屏切页”和“测试窗口总览”。
 
 如果你希望这个项目继续完善，欢迎点一个 **Star**，也欢迎把它分享给使用 Windows 触摸板的朋友。
+
+## 上游与致谢
+
+- 四指手势、桌面层与原始架构来自 [18156581728/window-to-mac](https://github.com/18156581728/window-to-mac)（Apache-2.0）。
+- 三指拖动的交互设计参考了 [ClementGre/ThreeFingerDragOnWindows](https://github.com/ClementGre/ThreeFingerDragOnWindows)（MIT）；本仓库中的 C++ 实现为独立编写。
+- 感谢所有提交 Issue、测试和贡献代码的社区成员。
 
 ## English
 

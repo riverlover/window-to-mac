@@ -19,6 +19,9 @@ Window to Mac
 开始菜单 > 卸载 Window to Mac。
 
 项目主页：
+https://github.com/riverlover/window-to-mac
+
+上游项目：
 https://github.com/18156581728/window-to-mac
 
 许可证：

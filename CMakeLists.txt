@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(GestureSystemCore VERSION 0.1.0 LANGUAGES CXX)
+project(GestureSystemCore VERSION 0.2.0 LANGUAGES CXX)
 
 option(GESTURE_ENABLE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 

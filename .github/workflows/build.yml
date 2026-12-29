@@ -1,0 +1,48 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGESTURE_ENABLE_WARNINGS_AS_ERRORS=OFF
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package (manual run)
+        if: github.event_name == 'workflow_dispatch'
+        run: pwsh -NoProfile -File scripts/package-release.ps1 -Version 0.2.0 -SourceExe build/gesture_agent.exe -LauncherExe build/gesture_installer_launcher.exe -OutputDir dist
+
+      - name: Upload packages
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WindowToMac-Release
+          path: |
+            dist/WindowToMac-Setup.exe
+            dist/WindowToMac-Portable.zip
+            dist/SHA256SUMS.txt

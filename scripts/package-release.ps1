@@ -4,6 +4,7 @@ param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
     [string]$SourceExe,
+    [string]$LauncherExe,
     [string]$OutputDir = "dist"
 )
 
@@ -71,11 +72,27 @@ function Copy-CommandScript {
 if ([string]::IsNullOrWhiteSpace($SourceExe)) {
     $SourceExe = Join-Path $projectRoot "build\dev\gesture_agent.exe"
 }
+elseif (-not [IO.Path]::IsPathRooted($SourceExe)) {
+    $SourceExe = Join-Path $projectRoot $SourceExe
+}
 else {
     $SourceExe = [IO.Path]::GetFullPath($SourceExe)
 }
 if (-not (Test-Path -LiteralPath $SourceExe)) {
     throw "Built agent not found at $SourceExe."
+}
+
+if ([string]::IsNullOrWhiteSpace($LauncherExe)) {
+    $LauncherExe = Join-Path $projectRoot "build\dev\gesture_installer_launcher.exe"
+}
+elseif (-not [IO.Path]::IsPathRooted($LauncherExe)) {
+    $LauncherExe = Join-Path $projectRoot $LauncherExe
+}
+else {
+    $LauncherExe = [IO.Path]::GetFullPath($LauncherExe)
+}
+if (-not (Test-Path -LiteralPath $LauncherExe)) {
+    throw "Installer launcher not found at $LauncherExe. Build the project first."
 }
 
 $resolvedOutput = if ([IO.Path]::IsPathRooted($OutputDir)) {
@@ -87,7 +104,6 @@ else {
 
 $packageWork = Join-Path $env:TEMP "WindowToMac-build-$PID"
 $stageDir = Join-Path $packageWork "package"
-$launcherPath = Join-Path $projectRoot "build\dev\gesture_installer_launcher.exe"
 $setupPath = Join-Path $resolvedOutput "WindowToMac-Setup.exe"
 $portablePath = Join-Path $resolvedOutput "WindowToMac-Portable.zip"
 $checksumPath = Join-Path $resolvedOutput "SHA256SUMS.txt"
@@ -112,17 +128,15 @@ Copy-CommandScript `
     -Source (Join-Path $projectRoot "packaging\uninstall.cmd") `
     -Destination (Join-Path $stageDir "uninstall.cmd")
 Copy-Item -LiteralPath (Join-Path $projectRoot "packaging\README.txt") -Destination $stageDir
+Copy-Item -LiteralPath (Join-Path $projectRoot "README.md") -Destination $stageDir
+Copy-Item -LiteralPath (Join-Path $projectRoot "CHANGELOG.md") -Destination $stageDir
 Copy-Item -LiteralPath (Join-Path $projectRoot "LICENSE") -Destination (Join-Path $stageDir "LICENSE.txt")
-
-if (-not (Test-Path -LiteralPath $launcherPath)) {
-    throw "Installer launcher not found at $launcherPath. Run .\scripts\build.ps1 -Configuration Release first."
-}
 
 Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $portablePath -Force
 
 $setupStream = [IO.File]::Create($setupPath)
 try {
-    $launcherStream = [IO.File]::OpenRead($launcherPath)
+    $launcherStream = [IO.File]::OpenRead($LauncherExe)
     try {
         $launcherStream.CopyTo($setupStream)
     }
